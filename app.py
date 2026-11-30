@@ -9,26 +9,99 @@ from detector import Detector, ROOT
 st.set_page_config(page_title='AI Driver Monitoring', page_icon='🚘', layout='wide')
 st.title('AI Driver Monitoring System')
 st.caption('YOLOv8s · Browser camera · Tanpa STUN/TURN')
-camera = components.declare_component('driver_camera', path=str(ROOT / 'camera_component'))
+
 
 @st.cache_resource
 def load_detector():
     return Detector()
 
 with st.sidebar:
+    st.header('Navigasi')
+    page = st.selectbox('Pilih halaman', ['Live detection', 'Upload foto', 'Model performance'])
     st.header('Pengaturan')
     conf = st.slider('Confidence minimum', .10, .90, .25, .05)
-    size = st.selectbox('Resolusi inferensi', [320,480,640])
-    rate = st.slider('Target frame per detik', 1, 8, 3)
-    facing = 'environment' if st.radio('Kamera', ['Depan / webcam','Belakang']) == 'Belakang' else 'user'
+    size = st.selectbox('Resolusi inferensi', [320,480,640], index=2 if page == 'Upload foto' else 0, key='size_'+page)
     objects = st.checkbox('Tampilkan objek HP dan rokok', True)
-    page = st.radio('Halaman', ['Live detection','Model performance'])
-    st.caption('Target FPS bukan jaminan. Ubah kamera dengan STOP lalu START.')
+    if page == 'Live detection':
+        rate = st.slider('Target frame per detik', 1, 8, 3)
+        facing = 'environment' if st.radio('Kamera', ['Depan / webcam','Belakang']) == 'Belakang' else 'user'
+        st.caption('Target FPS bukan jaminan. Ubah kamera dengan STOP lalu START.')
+
+if page != 'Live detection':
+    st.session_state.pop('camera_result', None)
+
+if page == 'Upload foto':
+    from PIL import Image, ImageOps
+    import io
+    import hashlib
+    st.subheader('Upload Foto Pengendara')
+    st.caption('Unggah foto untuk mendeteksi perilaku pengendara menggunakan model YOLOv8s yang sama.')
+    uploaded = st.file_uploader('Pilih foto', type=['jpg','jpeg','png','webp'])
+    if uploaded is None:
+        st.session_state.pop('photo_result', None)
+        st.info('Silakan pilih foto untuk memulai deteksi.')
+        st.stop()
+    data = uploaded.getvalue()
+    try:
+        if len(data) > 10 * 1024 * 1024:
+            raise ValueError('Ukuran foto maksimal 10 MB.')
+        with Image.open(io.BytesIO(data)) as source:
+            if source.width * source.height > 25_000_000:
+                raise ValueError('Resolusi foto terlalu besar (maksimal 25 megapiksel).')
+            photo = ImageOps.exif_transpose(source).convert('RGB')
+        photo.thumbnail((1600,1600))
+        frame = cv2.cvtColor(np.asarray(photo), cv2.COLOR_RGB2BGR)
+    except Exception:
+        st.error('Foto tidak valid atau melebihi batas 10 MB / 25 megapiksel.')
+        st.stop()
+    signature = (hashlib.sha256(data).hexdigest(), conf, size, objects)
+    left, right = st.columns(2)
+    with left:
+        st.image(photo, caption='Foto asli', use_container_width=True)
+    if st.button('Mulai deteksi', type='primary'):
+        st.session_state.pop('photo_result', None)
+        try:
+            with st.spinner('Memproses foto...'):
+                start = time.perf_counter()
+                output, boxes = load_detector().detect(frame, conf, size, objects)
+                elapsed = time.perf_counter() - start
+                st.session_state.photo_result = (signature, output, boxes, elapsed)
+        except Exception as exc:
+            st.error('Inferensi gagal. Periksa log aplikasi.')
+            print(repr(exc))
+    saved = st.session_state.get('photo_result')
+    if saved and saved[0] == signature:
+        _, output, boxes, elapsed = saved
+        with right:
+            st.image(output, channels='BGR', caption='Hasil deteksi YOLOv8s', use_container_width=True)
+        labels = {'focused':'Fokus','using_phone':'Menggunakan HP','drowsy':'Mengantuk','smoking':'Merokok','phone':'Objek HP','cigarette':'Objek rokok'}
+        behavior = [(n,p) for n,p in boxes if n in ('focused','using_phone','drowsy','smoking')]
+        risks = [(n,p) for n,p in behavior if n != 'focused']
+        chosen = max(risks or behavior, key=lambda x:x[1], default=None)
+        if chosen:
+            message = f'Status: {labels[chosen[0]]} — {chosen[1]:.1%}'
+            (st.success if chosen[0]=='focused' else st.warning)(message)
+        else:
+            st.info('Status pengendara tidak diketahui.')
+        st.metric('Jumlah deteksi', len(boxes))
+        st.caption(f'Waktu pemrosesan: {elapsed:.2f} detik')
+        if boxes:
+            st.table([{'Kategori':labels.get(n,n),'Confidence':f'{p:.1%}'} for n,p in boxes])
+        ok, encoded = cv2.imencode('.jpg', output)
+        if ok:
+            st.download_button('Unduh hasil deteksi', encoded.tobytes(), 'hasil_deteksi.jpg', 'image/jpeg')
+    else:
+        with right:
+            st.info('Klik Mulai deteksi untuk melihat hasil.')
+    st.caption('Untuk demonstrasi, bukan sistem keselamatan tersertifikasi.')
+    st.stop()
 
 if page == 'Model performance':
     for f in ['results.png','confusion_matrix.png','BoxF1_curve.png']:
         st.image(str(ROOT/'assets'/f),caption=f)
     st.stop()
+
+camera = components.declare_component('driver_camera', path=str(ROOT / 'camera_component'))
 
 st.caption('Video asli tampil langsung; hasil deteksi diperbarui setiap frame yang selesai diproses. Lakukan demo saat tidak berkendara.')
 if 'camera_result' not in st.session_state:
