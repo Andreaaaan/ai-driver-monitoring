@@ -10,7 +10,7 @@ STATUS = {'focused':('FOKUS',(40,180,80)), 'using_phone':('PERINGATAN: MAIN HP',
 
 class Detector:
     def __init__(self):
-        self.model = YOLO(str(ROOT/'models'/'best.pt'))
+        self.model = YOLO(str(ROOT/'models'/'last.pt'))
         if dict(self.model.names) != EXPECTED:
             raise ValueError(f'Label model tidak sesuai: {self.model.names}')
         self.lock = Lock()

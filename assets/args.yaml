@@ -1,7 +1,7 @@
 task: detect
 mode: train
 model: yolov8s.pt
-data: /content/drive/MyDrive/dataset/dataset-kelas/data.yaml
+data: /content/drive/MyDrive/dataset-split/data.yaml
 epochs: 100
 time: null
 patience: 20
@@ -12,8 +12,8 @@ save_period: -1
 cache: false
 device: "0"
 workers: 2
-project: /content/drive/MyDrive/ML_Project/ML_Results
-name: YOLOv8s-2
+project: /content/drive/MyDrive/ML_Project_base/ML_Result_1
+name: YOLOv8s
 exist_ok: false
 pretrained: true
 cls_remap: true
@@ -113,4 +113,4 @@ auto_augment: randaugment
 erasing: 0.4
 cfg: null
 tracker: tracktrack.yaml
-save_dir: /content/drive/MyDrive/ML_Project/ML_Results/YOLOv8s-2
+save_dir: /content/drive/MyDrive/ML_Project_base/ML_Result_1/YOLOv8s

@@ -17,7 +17,7 @@ def load_detector():
 
 with st.sidebar:
     st.header('Navigasi')
-    page = st.selectbox('Pilih halaman', ['Live detection', 'Upload foto', 'Model performance'])
+    page = st.selectbox('Pilih halaman', ['Live detection', 'Upload foto', 'Model comparison'])
     st.header('Pengaturan')
     conf = st.slider('Confidence minimum', .10, .90, .25, .05)
     size = st.selectbox('Resolusi inferensi', [320,480,640], index=2 if page == 'Upload foto' else 0, key='size_'+page)
@@ -96,7 +96,27 @@ if page == 'Upload foto':
     st.caption('Untuk demonstrasi, bukan sistem keselamatan tersertifikasi.')
     st.stop()
 
-if page == 'Model performance':
+if page == 'Model comparison':
+    import pandas as pd
+    st.header('Perbandingan YOLOv8s dan Faster R-CNN')
+    st.caption('Metrik berasal dari riwayat validasi training, bukan pengujian ulang checkpoint pada test set yang sama.')
+    y = pd.read_csv(ROOT/'assets'/'results.csv')
+    r = pd.read_csv(ROOT/'assets'/'fasterrcnn_history.csv')
+    metrics = [('mAP50','metrics/mAP50(B)','val_mAP50'),('mAP50–95','metrics/mAP50-95(B)','val_mAP50-95')]
+    rows = []
+    for name, a, b in metrics:
+        rows.append({'Metrik':name+' akhir','YOLOv8s':y[a].iloc[-1]*100,'Faster R-CNN':r[b].iloc[-1]*100})
+        rows.append({'Metrik':name+' tertinggi','YOLOv8s':y[a].max()*100,'Faster R-CNN':r[b].max()*100})
+    summary = pd.DataFrame(rows).set_index('Metrik')
+    st.dataframe(summary.style.format('{:.2f}%'), use_container_width=True)
+    st.bar_chart(summary)
+    for name,a,b in metrics:
+        st.subheader(name+' per epoch')
+        series = pd.concat([y.set_index('epoch')[a].rename('YOLOv8s'),r.set_index('epoch')[b].rename('Faster R-CNN')],axis=1)*100
+        st.line_chart(series)
+    st.table(pd.DataFrame({'Model':['YOLOv8s','Faster R-CNN'],'Epoch tercatat':[int(y.epoch.iloc[-1]),int(r.epoch.iloc[-1])],'Checkpoint':['last.pt','fasterrcnn_best.pth'],'Ukuran (MB)':[22.50,165.83]}))
+    st.info('YOLOv8s last.pt digunakan untuk live detection dan upload foto. Faster R-CNN ditampilkan sebagai pembanding riwayat validasi; belum digunakan untuk inferensi aplikasi karena mapping kelas belum tersedia.')
+    st.warning('Grafik evaluasi YOLO berikut berasal dari output training; confusion matrix dan F1 curve mungkin menggambarkan best.pt, bukan last.pt. Perbandingan final memerlukan test set dan protokol evaluasi yang sama.')
     for f in ['results.png','confusion_matrix.png','BoxF1_curve.png']:
         st.image(str(ROOT/'assets'/f),caption=f)
     st.stop()

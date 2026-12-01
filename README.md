@@ -10,3 +10,6 @@ Upload app.py, requirements.txt, README.md dan folder camera_component/ beserta 
 Uji START/STOP, akses kamera laptop dan HP, keempat perilaku saat diam, dan halaman performance. Jika kamera ditolak, periksa izin browser, HTTPS, dan akses kamera dari aplikasi lain. Jika server tidak merespons, lihat Manage app / logs. Jangan gunakan untuk keputusan keselamatan. Frame tidak ditulis ke disk oleh aplikasi, tetapi dikirim ke server dan hasil terakhir disimpan sementara dalam sesi.
 
 Pemeriksaan sintaks dilakukan; inferensi dan pengujian browser/cloud belum dilakukan pada paket ini.
+
+## Update model
+YOLOv8s uses models/last.pt. Model comparison uses both training CSV files. Faster R-CNN checkpoint is not included in deployment: 165.83 MB exceeds GitHub normal file limit, and foreground class mapping is not provided. Original Faster R-CNN ZIP is retained by user. Validation curves are not a common held-out test.
